@@ -93,7 +93,7 @@ describe('DatabaseQueueStore (over a memory driver)', () => {
 		expect(outstanding.map((entry) => entry.id)).toEqual(['b'])
 	})
 
-	it('remove of an absent id is a no-op (no throw)', async () => {
+	it('ignores removing an absent id without throwing', async () => {
 		const store = createDriverQueueStore(stringShape())
 		await store.save({ id: 'a', input: 'a', attempts: 0 })
 
@@ -101,7 +101,7 @@ describe('DatabaseQueueStore (over a memory driver)', () => {
 		expect(await store.load()).toHaveLength(1)
 	})
 
-	it('load() returns every outstanding entry in a stable (key) order', async () => {
+	it('returns every outstanding entry in stable key order on load', async () => {
 		const store = createDriverQueueStore(stringShape())
 		// Saved out of key order; the store reads back in key order (the driver contract).
 		await store.save({ id: 'j3', input: 'c', attempts: 0 })
@@ -112,7 +112,7 @@ describe('DatabaseQueueStore (over a memory driver)', () => {
 		expect(outstanding.map((entry) => entry.id)).toEqual(['j1', 'j2', 'j3'])
 	})
 
-	it('clear() empties the store', async () => {
+	it('empties the store on clear', async () => {
 		const store = createDriverQueueStore(stringShape())
 		await store.save({ id: 'a', input: 'a', attempts: 0 })
 		await store.save({ id: 'b', input: 'b', attempts: 0 })

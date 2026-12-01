@@ -28,7 +28,7 @@ describe('MemoryQueueStore (a plain-Map queue store)', () => {
 		expect(outstanding[0]).toEqual({ id: 'job-1', input: 'https://example.com', attempts: 0 })
 	})
 
-	it('load() returns a readonly snapshot array, not the backing store', async () => {
+	it('returns a fresh snapshot array on each load without aliasing the backing store', async () => {
 		const store = new MemoryQueueStore(stringShape())
 		await store.save(createStoredEntry('a', 'a'))
 
@@ -60,7 +60,7 @@ describe('MemoryQueueStore (a plain-Map queue store)', () => {
 		expect(outstanding.map((entry) => entry.id)).toEqual(['b'])
 	})
 
-	it('remove of an absent id is a no-op (no throw)', async () => {
+	it('ignores removing an absent id without throwing', async () => {
 		const store = new MemoryQueueStore(stringShape())
 		await store.save(createStoredEntry('a', 'a'))
 
@@ -68,7 +68,7 @@ describe('MemoryQueueStore (a plain-Map queue store)', () => {
 		expect(await store.load()).toHaveLength(1)
 	})
 
-	it('load() returns EVERY outstanding entry — the bulk-restore semantic', async () => {
+	it('returns every outstanding entry on load for bulk restore', async () => {
 		const store = new MemoryQueueStore(stringShape())
 		await store.save(createStoredEntry('j1', 'a'))
 		await store.save(createStoredEntry('j2', 'b'))
@@ -80,7 +80,7 @@ describe('MemoryQueueStore (a plain-Map queue store)', () => {
 		expect(outstanding.map((entry) => entry.input)).toEqual(['a', 'b', 'c'])
 	})
 
-	it('clear() empties the store', async () => {
+	it('empties the store on clear', async () => {
 		const store = new MemoryQueueStore(stringShape())
 		await store.save(createStoredEntry('a', 'a'))
 		await store.save(createStoredEntry('b', 'b'))

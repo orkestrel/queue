@@ -159,7 +159,7 @@ describe('Queue — per-attempt timeout', () => {
 		expect(fired.count).toBe(2)
 	})
 
-	it('does not time out a handler that finishes before the deadline', async () => {
+	it('resolves a handler that finishes before the deadline', async () => {
 		const queue = new Queue<number, number>({
 			timeout: 50,
 			handler: async (input) => {
@@ -257,7 +257,7 @@ describe('Queue — clear', () => {
 })
 
 describe('Queue — stop / destroy', () => {
-	it('stop ends the loops, rejects pending, and flips `stopped`', async () => {
+	it('ends the loops, rejects pending, and flips `stopped` on stop', async () => {
 		const started = createRecorder<[number]>()
 		const queue = new Queue<number, number>({
 			handler: (input) => {
@@ -276,7 +276,7 @@ describe('Queue — stop / destroy', () => {
 		expect(started.count).toBe(0)
 	})
 
-	it('destroy aborts in-flight, rejects pending, and is idempotent', async () => {
+	it('aborts in-flight, rejects pending, and stays idempotent on destroy', async () => {
 		const gate = Promise.withResolvers<void>()
 		const queue = new Queue<string, void>({
 			concurrency: 1,
@@ -297,7 +297,7 @@ describe('Queue — stop / destroy', () => {
 })
 
 describe('Queue — cooperative wake-park (no busy-loop)', () => {
-	it('does not call the handler while idle (workers park, not spin)', async () => {
+	it('keeps the handler idle while workers park without spinning', async () => {
 		const calls = createRecorder<[number]>()
 		const queue = new Queue<number, number>({
 			handler: (input) => {
@@ -518,7 +518,7 @@ describe('Queue — durability: restore (restart simulation)', () => {
 })
 
 describe('Queue — durability: lifecycle drains remove rows', () => {
-	it('clear removes the drained pending rows; an in-flight row is removed on settle', async () => {
+	it('removes drained pending rows on clear while an in-flight row settles first', async () => {
 		const store = createMemoryQueueStore(stringShape())
 		const gate = Promise.withResolvers<string>()
 		const queue = new Queue<string, string>({
@@ -547,7 +547,7 @@ describe('Queue — durability: lifecycle drains remove rows', () => {
 		expect(await store.load()).toEqual([])
 	})
 
-	it('abort removes the drained pending rows', async () => {
+	it('removes drained pending rows on abort', async () => {
 		const store = createMemoryQueueStore(stringShape())
 		const gate = Promise.withResolvers<string>()
 		const queue = new Queue<string, string>({
@@ -666,7 +666,7 @@ describe('Queue — per-entry signal abort', () => {
 		expect(attempts.calls).toEqual([['a'], ['b']])
 	})
 
-	it('an already-aborted entry signal rejects before the handler runs', async () => {
+	it('rejects an already-aborted entry signal before the handler runs', async () => {
 		const ran = createRecorder<[]>()
 		const queue = new Queue<string, void>({
 			handler: () => {
@@ -681,7 +681,7 @@ describe('Queue — per-entry signal abort', () => {
 		expect(ran.count).toBe(0)
 	})
 
-	it('the entry signal wins the 3-way race over the deadline (aborted, not timed out)', async () => {
+	it('prefers the entry signal over the deadline in a 3-way race', async () => {
 		const gate = Promise.withResolvers<void>()
 		const fired = createRecorder<[]>()
 		const queue = new Queue<string, void>({
@@ -802,7 +802,7 @@ describe('Queue — restore racing abort/destroy', () => {
 // ── start() idempotency + stop → start resume ────────────────────────────────
 
 describe('Queue — start idempotency and stop/start resume', () => {
-	it('start() on an already-running queue is a no-op (no extra workers, no double-run)', async () => {
+	it('ignores start on an already-running queue without spawning extra workers', async () => {
 		const seen = createRecorder<[number]>()
 		const queue = new Queue<number, number>({
 			concurrency: 1,
@@ -891,7 +891,7 @@ describe('Queue — execution carries a stable id', () => {
 		expect(ids.calls).toEqual([['stable'], ['stable'], ['stable']])
 	})
 
-	it('a restored entry re-runs with the same id', async () => {
+	it('re-runs a restored entry with the same id', async () => {
 		const store = createMemoryQueueStore(stringShape())
 		await store.save({ id: 'persisted-1', input: 'payload', attempts: 0 })
 		const ids = createRecorder<[string]>()
@@ -1055,7 +1055,7 @@ describe('Queue — per-entry timeout / retry overrides interact correctly', () 
 		await expect(b).resolves.toBe('done')
 	})
 
-	it('a per-entry retries:0 defeats a generous queue-level retries default', async () => {
+	it('respects a per-entry zero retry override over the queue default', async () => {
 		const attempts = createRecorder<[]>()
 		const queue = new Queue<undefined, void>({
 			retries: 5, // the queue would retry five times…
@@ -1288,7 +1288,7 @@ describe('Queue — restore at scale + racing a concurrent enqueue', () => {
 		expect(queue.count).toBe(0)
 	})
 
-	it('does not double-run a row when restore() races a fresh enqueue of the same id', async () => {
+	it('avoids double-running a row when restore races a fresh enqueue of the same id', async () => {
 		const store = createMemoryQueueStore(stringShape())
 		await store.save({ id: 'shared', input: 'from-store', attempts: 0 })
 
@@ -1386,7 +1386,7 @@ describe('Queue — wake-park under saturation has no stuck entry', () => {
 // `#active`/`count` stay balanced, no parked worker is stranded), yet the `error` handler fires.
 
 describe('Queue — emitter (push observation surface)', () => {
-	it('a single entry fires enqueue → start → success → drain with the right payloads', async () => {
+	it('emits enqueue, start, success, and drain with the expected payloads for a single entry', async () => {
 		const queue = new Queue<number, number>({ handler: (input) => input * 2 })
 		const events = createRecorders<QueueEventMap<number>, QueueEvent>(queue.emitter, QUEUE_EVENTS)
 		const result = await queue.enqueue(21, { id: 'job-1' })
@@ -1474,7 +1474,7 @@ describe('Queue — emitter (push observation surface)', () => {
 		expect(success.calls).toEqual([['seed', 42]])
 	})
 
-	it('EMIT SAFETY: a throwing success listener cannot corrupt the engine, and routes EVERY throw to the error handler', async () => {
+	it('isolates throwing success listeners and routes every throw to the error handler', async () => {
 		const thrown = new Error('observer blew up')
 		const ran = createRecorder<[number]>()
 		const errors = createRecorder<readonly [error: unknown, event: string]>()
@@ -1512,7 +1512,7 @@ describe('Queue — emitter (push observation surface)', () => {
 		await expect(queue.enqueue(99, { id: 'after' })).resolves.toBe(990)
 	})
 
-	it('EMIT SAFETY: a throwing error handler neither escapes nor recurses', async () => {
+	it('prevents a throwing error handler from escaping or recursing', async () => {
 		const errors = createRecorder<readonly [error: unknown, event: string]>()
 		const queue = new Queue<number, number>({
 			handler: (input) => input,
@@ -1535,7 +1535,7 @@ describe('Queue — emitter (push observation surface)', () => {
 		expect(errors.calls[0]?.[1]).toBe('success')
 	})
 
-	it('EMIT SAFETY: a throwing enqueue listener does not strand the worker (the entry still runs)', async () => {
+	it('keeps running entries when an enqueue listener throws', async () => {
 		const ran = createRecorder<[number]>()
 		const errors = createRecorder<readonly [error: unknown, event: string]>()
 		const queue = new Queue<number, number>({
@@ -2285,7 +2285,7 @@ describe('Queue — exclusive cleanup ownership and lifecycle visibility', () =>
 })
 
 describe('Queue — active cleanup and handler failure isolation', () => {
-	it('clear neither waits for nor inherits active cleanup failure', async () => {
+	it('ignores active cleanup failures during clear', async () => {
 		const removal = Promise.withResolvers<void>()
 		const removes = createRecorder<[]>()
 		const recovered = new AbortController()
@@ -2318,7 +2318,7 @@ describe('Queue — active cleanup and handler failure isolation', () => {
 		expect(queue.count).toBe(0)
 	})
 
-	it('clear excludes a newly orphaned token while its exact claim is still active', async () => {
+	it('excludes a newly orphaned token during clear while its exact claim stays active', async () => {
 		const removal = Promise.withResolvers<void>()
 		const started = Promise.withResolvers<void>()
 		const removes = createRecorder<[]>()

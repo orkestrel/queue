@@ -1,15 +1,23 @@
 // The base setup module (`tests/setup.ts`) owns this workspace's queue-shaped test
 // infrastructure: the scripted `QueueStoreInterface` boundary stub, the `StoredEntry`
-// builder, the driver-backed store builder, and the emitter event-name table. Every suite
-// imports them from there rather than declaring its own copy, so this proof is what keeps
-// their behaviour honest.
+// builder, the driver-backed store builder, volatile option/entry fixtures, and the emitter
+// event-name table. Every suite imports them from there rather than declaring its own copy,
+// so this proof keeps every export verified.
 import { describe, expect, it } from 'vitest'
 import { stringShape } from '@orkestrel/contract'
+import { createRecorder } from '@orkestrel/test'
 import {
+	createCallableQueueContext,
 	createDriverQueueStore,
+	createObservedQueueEntryOptions,
+	createObservedQueueOptions,
 	createStoredEntry,
 	createStubStore,
+	createVolatileQueueEntry,
 	QUEUE_EVENTS,
+	QueueActivity,
+	QueueContextFixture,
+	QueueReadCounter,
 } from './setup.js'
 
 describe('createStubStore', () => {
@@ -83,5 +91,84 @@ describe('QUEUE_EVENTS', () => {
 			'abort',
 			'drain',
 		])
+	})
+})
+
+describe('QueueContextFixture and createCallableQueueContext', () => {
+	it('constructs a class context fixture carrying the job id', () => {
+		const fixture = new QueueContextFixture()
+
+		expect(fixture).toBeInstanceOf(QueueContextFixture)
+		expect(fixture.id).toBe('job')
+	})
+
+	it('creates a callable context carrying the job id', () => {
+		const callable = createCallableQueueContext()
+
+		expect(typeof callable).toBe('function')
+		expect(callable()).toBeUndefined()
+		expect(callable.id).toBe('job')
+	})
+})
+
+describe('QueueActivity and QueueReadCounter', () => {
+	it('tracks peak simultaneous entries across enter and leave calls', () => {
+		const activity = new QueueActivity()
+		expect(activity.peak).toBe(0)
+
+		activity.enter()
+		activity.enter()
+		activity.leave()
+		activity.enter()
+		activity.leave()
+		activity.leave()
+
+		expect(activity.peak).toBe(2)
+	})
+
+	it('increments monotonically on each read', () => {
+		const counter = new QueueReadCounter()
+		expect(counter.count).toBe(0)
+		expect(counter.read()).toBe(1)
+		expect(counter.read()).toBe(2)
+		expect(counter.count).toBe(2)
+	})
+})
+
+describe('observed queue options and volatile entry fixtures', () => {
+	it('records reads for every QueueOptions getter', () => {
+		const reads = createRecorder<[string]>()
+		const errors = createRecorder<readonly [unknown, string]>()
+		const options = createObservedQueueOptions(3, 2, 50, reads, errors)
+
+		expect(options.handler(4, { id: 'j', signal: new AbortController().signal })).toBe(4)
+		expect(options.concurrency).toBe(3)
+		expect(options.retries).toBe(2)
+		expect(options.timeout).toBe(50)
+		expect(options.on).toEqual({})
+		expect(options.error).toBe(errors.handler)
+		expect(reads.calls).toEqual([['concurrency'], ['retries'], ['timeout'], ['on'], ['error']])
+	})
+
+	it('changes volatile entry id after the initial read', () => {
+		const counter = new QueueReadCounter()
+		const entry = createVolatileQueueEntry(counter)
+
+		expect(entry.id).toBe('first')
+		expect(entry.id).toBe('second')
+		expect(entry.input).toBe('payload')
+		expect(entry.attempts).toBe(0)
+	})
+
+	it('records reads for every QueueEntryOptions getter', () => {
+		const reads = createRecorder<[string]>()
+		const controller = new AbortController()
+		const options = createObservedQueueEntryOptions(reads, controller.signal)
+
+		expect(options.id).toBe('snapshotted')
+		expect(options.retries).toBe(0)
+		expect(options.timeout).toBe(0)
+		expect(options.signal).toBe(controller.signal)
+		expect(reads.calls).toEqual([['id'], ['retries'], ['timeout'], ['signal']])
 	})
 })
