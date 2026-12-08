@@ -3,7 +3,7 @@ import type { QueueEvent } from '../../setup.js'
 import { describe, expect, it } from 'vitest'
 import { objectShape, stringShape } from '@orkestrel/contract'
 import {
-	createMemoryQueueStore,
+	createInMemoryQueueStore,
 	isQueueConcurrency,
 	isQueueError,
 	isQueueRetries,
@@ -321,7 +321,7 @@ describe('Queue — cooperative wake-park (no busy-loop)', () => {
 //
 // A store mirrors only OUTSTANDING work: `save` on accept + as the attempt count
 // climbs, `remove` when an entry settles (success / terminal failure) or is drained
-// by a lifecycle call. Tests use a real `createMemoryQueueStore` (no mocks); two
+// by a lifecycle call. Tests use a real `createInMemoryQueueStore` (no mocks); two
 // queues sharing ONE store instance simulate a restart — queue B `restore()`s the
 // rows queue A persisted. A deliberately-failing `QueueStoreInterface` scripted
 // through `createStubStore` (not a mock — a genuine alternate implementation of the
@@ -355,7 +355,7 @@ describe('Queue — durability: persist on accept, remove on settle', () => {
 	})
 
 	it('saves an entry on enqueue and removes it once it completes', async () => {
-		const store = createMemoryQueueStore(stringShape())
+		const store = createInMemoryQueueStore(stringShape())
 		const gate = Promise.withResolvers<string>()
 		const queue = new Queue<string, string>({ store, handler: () => gate.promise })
 
@@ -373,7 +373,7 @@ describe('Queue — durability: persist on accept, remove on settle', () => {
 	})
 
 	it('removes the entry after retries are exhausted (terminal failure)', async () => {
-		const store = createMemoryQueueStore(stringShape())
+		const store = createInMemoryQueueStore(stringShape())
 		const queue = new Queue<string, string>({
 			store,
 			retries: 2,
@@ -388,7 +388,7 @@ describe('Queue — durability: persist on accept, remove on settle', () => {
 	})
 
 	it('climbs the persisted attempt count across retries, empty after success', async () => {
-		const store = createMemoryQueueStore(stringShape())
+		const store = createInMemoryQueueStore(stringShape())
 		const gates = [
 			Promise.withResolvers<void>(),
 			Promise.withResolvers<void>(),
@@ -438,7 +438,7 @@ describe('Queue — durability: persist on accept, remove on settle', () => {
 
 describe('Queue — durability: restore (restart simulation)', () => {
 	it('re-runs the outstanding entries a prior queue persisted', async () => {
-		const store = createMemoryQueueStore(stringShape())
+		const store = createInMemoryQueueStore(stringShape())
 
 		// Queue A: persist three entries but never run them — paused so its parked workers
 		// never dequeue, leaving the rows durably saved in the shared store. (We must NOT
@@ -471,7 +471,7 @@ describe('Queue — durability: restore (restart simulation)', () => {
 	})
 
 	it('resumes a restored entry at its persisted attempt count', async () => {
-		const store = createMemoryQueueStore(stringShape())
+		const store = createInMemoryQueueStore(stringShape())
 		// Seed the store directly with an entry already tried twice.
 		await store.save({ id: 'seed', input: 'payload', attempts: 2 })
 
@@ -494,7 +494,7 @@ describe('Queue — durability: restore (restart simulation)', () => {
 	})
 
 	it('swallows a restored entry whose handler always throws (no unhandled rejection)', async () => {
-		const store = createMemoryQueueStore(stringShape())
+		const store = createInMemoryQueueStore(stringShape())
 		await store.save({ id: 'doomed', input: 'payload', attempts: 0 })
 
 		const queue = new Queue<string, string>({
@@ -519,7 +519,7 @@ describe('Queue — durability: restore (restart simulation)', () => {
 
 describe('Queue — durability: lifecycle drains remove rows', () => {
 	it('removes drained pending rows on clear while an in-flight row settles first', async () => {
-		const store = createMemoryQueueStore(stringShape())
+		const store = createInMemoryQueueStore(stringShape())
 		const gate = Promise.withResolvers<string>()
 		const queue = new Queue<string, string>({
 			store,
@@ -548,7 +548,7 @@ describe('Queue — durability: lifecycle drains remove rows', () => {
 	})
 
 	it('removes drained pending rows on abort', async () => {
-		const store = createMemoryQueueStore(stringShape())
+		const store = createInMemoryQueueStore(stringShape())
 		const gate = Promise.withResolvers<string>()
 		const queue = new Queue<string, string>({
 			store,
@@ -721,7 +721,7 @@ describe('Queue — per-entry signal abort', () => {
 
 describe('Queue — restore on a live queue (no double-execution)', () => {
 	it('skips ids already live so each entry runs exactly once', async () => {
-		const store = createMemoryQueueStore(stringShape())
+		const store = createInMemoryQueueStore(stringShape())
 		const inputs: readonly string[] = ['one', 'two', 'three']
 		// One gate per input, pre-seeded so the handler only LOOKS one up (typed `void` so
 		// `resolve()` takes no argument).
@@ -892,7 +892,7 @@ describe('Queue — execution carries a stable id', () => {
 	})
 
 	it('re-runs a restored entry with the same id', async () => {
-		const store = createMemoryQueueStore(stringShape())
+		const store = createInMemoryQueueStore(stringShape())
 		await store.save({ id: 'persisted-1', input: 'payload', attempts: 0 })
 		const ids = createRecorder<[string]>()
 		const queue = new Queue<string, string>({
@@ -1263,7 +1263,7 @@ describe('Queue — enqueue onto a halted queue rejects with the right reason', 
 
 describe('Queue — restore at scale + racing a concurrent enqueue', () => {
 	it('restores 50 outstanding rows, running each exactly once, then drains', async () => {
-		const store = createMemoryQueueStore(stringShape())
+		const store = createInMemoryQueueStore(stringShape())
 		// Seed 50 outstanding rows directly (a prior process's unfinished work).
 		for (const index of Array.from({ length: 50 }).keys()) {
 			await store.save({ id: `seed-${index}`, input: `payload-${index}`, attempts: 0 })
@@ -1289,7 +1289,7 @@ describe('Queue — restore at scale + racing a concurrent enqueue', () => {
 	})
 
 	it('avoids double-running a row when restore races a fresh enqueue of the same id', async () => {
-		const store = createMemoryQueueStore(stringShape())
+		const store = createInMemoryQueueStore(stringShape())
 		await store.save({ id: 'shared', input: 'from-store', attempts: 0 })
 
 		const seen = createRecorder<[string, string]>()
@@ -1810,7 +1810,7 @@ describe('Queue numeric contracts', () => {
 
 describe('Queue serialized durable admission', () => {
 	it('reserves duplicate ids synchronously without overwriting the first row', async () => {
-		const store = createMemoryQueueStore(stringShape())
+		const store = createInMemoryQueueStore(stringShape())
 		const queue = new Queue<string, string>({ store, handler: (input) => input })
 		queue.pause()
 		const first = queue.enqueue('first', { id: 'shared' })

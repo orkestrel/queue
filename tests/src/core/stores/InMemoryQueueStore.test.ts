@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { numberShape, objectShape, stringShape } from '@orkestrel/contract'
-import { createMemoryQueueStore, isQueueError, MemoryQueueStore } from '@src/core'
+import { createInMemoryQueueStore, isQueueError, InMemoryQueueStore } from '@src/core'
 import { createStoredEntry, createVolatileQueueEntry, QueueReadCounter } from '../../../setup.js'
 
-// src/core/stores/MemoryQueueStore.ts — the zero-plumbing DEFAULT queue store
+// src/core/stores/InMemoryQueueStore.ts — the zero-plumbing DEFAULT queue store
 // over a plain `Map` (the twin of DatabaseQueueStore, which wraps an `@orkestrel/database`
 // table for a driver-pluggable durable backend). Exercised directly over the real class (no
 // mocks): every `StoredEntry` comes from the shared `createStoredEntry` builder in
@@ -18,9 +18,9 @@ import { createStoredEntry, createVolatileQueueEntry, QueueReadCounter } from '.
 // entries), upsert churn on one id, interleaved-id isolation, and immutable owned
 // structured-input snapshots.
 
-describe('MemoryQueueStore (a plain-Map queue store)', () => {
+describe('InMemoryQueueStore (a plain-Map queue store)', () => {
 	it('round-trips a saved entry through load() — by value', async () => {
-		const store = new MemoryQueueStore(stringShape())
+		const store = new InMemoryQueueStore(stringShape())
 		await store.save(createStoredEntry('job-1', 'https://example.com'))
 
 		const outstanding = await store.load()
@@ -29,7 +29,7 @@ describe('MemoryQueueStore (a plain-Map queue store)', () => {
 	})
 
 	it('returns a fresh snapshot array on each load without aliasing the backing store', async () => {
-		const store = new MemoryQueueStore(stringShape())
+		const store = new InMemoryQueueStore(stringShape())
 		await store.save(createStoredEntry('a', 'a'))
 
 		const first = await store.load()
@@ -40,7 +40,7 @@ describe('MemoryQueueStore (a plain-Map queue store)', () => {
 	})
 
 	it('upserts by id — re-saving the same id overwrites, never duplicates', async () => {
-		const store = new MemoryQueueStore(stringShape())
+		const store = new InMemoryQueueStore(stringShape())
 		await store.save(createStoredEntry('job-1', 'first', 0))
 		await store.save(createStoredEntry('job-1', 'first', 2))
 
@@ -50,7 +50,7 @@ describe('MemoryQueueStore (a plain-Map queue store)', () => {
 	})
 
 	it('removes one outstanding entry by id, leaving the rest', async () => {
-		const store = new MemoryQueueStore(stringShape())
+		const store = new InMemoryQueueStore(stringShape())
 		await store.save(createStoredEntry('a', 'a'))
 		await store.save(createStoredEntry('b', 'b'))
 
@@ -61,7 +61,7 @@ describe('MemoryQueueStore (a plain-Map queue store)', () => {
 	})
 
 	it('ignores removing an absent id without throwing', async () => {
-		const store = new MemoryQueueStore(stringShape())
+		const store = new InMemoryQueueStore(stringShape())
 		await store.save(createStoredEntry('a', 'a'))
 
 		await expect(store.remove('missing')).resolves.toBeUndefined()
@@ -69,7 +69,7 @@ describe('MemoryQueueStore (a plain-Map queue store)', () => {
 	})
 
 	it('returns every outstanding entry on load for bulk restore', async () => {
-		const store = new MemoryQueueStore(stringShape())
+		const store = new InMemoryQueueStore(stringShape())
 		await store.save(createStoredEntry('j1', 'a'))
 		await store.save(createStoredEntry('j2', 'b'))
 		await store.save(createStoredEntry('j3', 'c'))
@@ -81,7 +81,7 @@ describe('MemoryQueueStore (a plain-Map queue store)', () => {
 	})
 
 	it('empties the store on clear', async () => {
-		const store = new MemoryQueueStore(stringShape())
+		const store = new InMemoryQueueStore(stringShape())
 		await store.save(createStoredEntry('a', 'a'))
 		await store.save(createStoredEntry('b', 'b'))
 
@@ -97,9 +97,9 @@ describe('MemoryQueueStore (a plain-Map queue store)', () => {
 // outstanding rows; save → load → remove → clear must all stay correct at scale, with
 // load returning every row.
 
-describe('MemoryQueueStore — at scale', () => {
+describe('InMemoryQueueStore — at scale', () => {
 	it('round-trips 200 entries, removes a half, then clears', async () => {
-		const store = new MemoryQueueStore(numberShape())
+		const store = new InMemoryQueueStore(numberShape())
 		const total = 200
 		for (const index of Array.from({ length: total }).keys()) {
 			await store.save(createStoredEntry(`job-${String(index).padStart(4, '0')}`, index, index % 4))
@@ -130,9 +130,9 @@ describe('MemoryQueueStore — at scale', () => {
 // store holds exactly one row, carrying the latest value — and interleaved upserts across
 // several ids must not cross-contaminate.
 
-describe('MemoryQueueStore — upsert churn on one id', () => {
+describe('InMemoryQueueStore — upsert churn on one id', () => {
 	it('keeps exactly one row after 100 re-saves of the same id (the last value wins)', async () => {
-		const store = new MemoryQueueStore(stringShape())
+		const store = new InMemoryQueueStore(stringShape())
 		for (const attempt of Array.from({ length: 100 }).keys()) {
 			await store.save(createStoredEntry('climbing', `payload-${attempt}`, attempt))
 		}
@@ -142,7 +142,7 @@ describe('MemoryQueueStore — upsert churn on one id', () => {
 	})
 
 	it('interleaves upserts across several ids without cross-contaminating rows', async () => {
-		const store = new MemoryQueueStore(numberShape())
+		const store = new InMemoryQueueStore(numberShape())
 		for (const round of Array.from({ length: 10 }).keys()) {
 			await store.save(createStoredEntry('a', round, round))
 			await store.save(createStoredEntry('b', round * 10, round))
@@ -164,9 +164,9 @@ describe('MemoryQueueStore — upsert churn on one id', () => {
 // validates the supplied shape and clones the input into owned JSON, so
 // nested fields survive while caller identity does not leak into the backing map.
 
-describe('MemoryQueueStore — structured-object inputs', () => {
+describe('InMemoryQueueStore — structured-object inputs', () => {
 	it('round-trips a nested-object input as an immutable owned snapshot', async () => {
-		const store = new MemoryQueueStore(
+		const store = new InMemoryQueueStore(
 			objectShape({
 				url: stringShape(),
 				headers: objectShape({ accept: stringShape(), retries: numberShape() }),
@@ -186,9 +186,9 @@ describe('MemoryQueueStore — structured-object inputs', () => {
 	})
 })
 
-describe('MemoryQueueStore contract and ownership', () => {
+describe('InMemoryQueueStore contract and ownership', () => {
 	it('owns snapshots across caller and load-result mutation attempts', async () => {
-		const store = createMemoryQueueStore(
+		const store = createInMemoryQueueStore(
 			objectShape({ label: stringShape(), nested: objectShape({ value: stringShape() }) }),
 		)
 		const input = { label: 'original', nested: { value: 'kept' } }
@@ -204,7 +204,7 @@ describe('MemoryQueueStore contract and ownership', () => {
 	})
 
 	it('enforces the supplied shape at the runtime save boundary', async () => {
-		const store = createMemoryQueueStore(stringShape())
+		const store = createInMemoryQueueStore(stringShape())
 		const saving = Reflect.apply(store.save, store, [{ id: 'invalid', input: 42, attempts: 0 }])
 		await expect(saving).rejects.toSatisfy(
 			(error: unknown) => isQueueError(error) && error.code === 'store',
@@ -213,7 +213,7 @@ describe('MemoryQueueStore contract and ownership', () => {
 	})
 
 	it('captures a stateful id accessor once and keys the owned snapshot by that value', async () => {
-		const store = createMemoryQueueStore(stringShape())
+		const store = createInMemoryQueueStore(stringShape())
 		const reads = new QueueReadCounter()
 		const entry = createVolatileQueueEntry(reads)
 		await expect(Reflect.apply(store.save, store, [entry])).resolves.toBeUndefined()
@@ -224,7 +224,7 @@ describe('MemoryQueueStore contract and ownership', () => {
 	})
 
 	it('contains a hostile entry accessor as a coded save failure', async () => {
-		const store = createMemoryQueueStore(stringShape())
+		const store = createInMemoryQueueStore(stringShape())
 		const entry = Object.defineProperty({ id: 'hostile', input: 'payload', attempts: 0 }, 'input', {
 			get() {
 				throw new Error('hostile input getter')

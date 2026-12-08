@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { isStoredEntry } from '@src/core'
 
 // src/core/validators.ts — `isStoredEntry` is the single test for what a `StoredEntry`
-// is, shared by `Queue.restore` and `MemoryQueueStore.save`. The three numeric guards
+// is, shared by `Queue.restore` and `InMemoryQueueStore.save`. The three numeric guards
 // are exercised through the queue's own boundary suite.
 
 describe('isStoredEntry', () => {

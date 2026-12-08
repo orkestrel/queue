@@ -12,7 +12,7 @@
 import type { ContractShape, Infer } from '@orkestrel/contract'
 import type { RecorderInterface } from '@orkestrel/test'
 import type { QueueEntryOptions, QueueOptions, QueueStoreInterface, StoredEntry } from '@src/core'
-import { createMemoryDriver } from '@orkestrel/database'
+import { createInMemoryDriver } from '@orkestrel/database'
 import { createDatabaseQueueStore } from '@src/core'
 
 /** Supplies an object context with a class prototype. */
@@ -235,7 +235,7 @@ export function createStoredEntry<TInput>(
  * Creates a driver-backed queue store over a fresh in-memory driver.
  *
  * @remarks
- * This is the exact construction `createMemoryQueueStore` made before it became the
+ * This is the exact construction `createInMemoryQueueStore` made before it became the
  * plain-`Map` store factory, so the driver-backed engine and its key-ordered `load` stay
  * exercised. The result is typed by `Infer<TInput>` through the factory overload, so a
  * typed property access on a loaded entry compiles with no assertion.
@@ -252,5 +252,5 @@ export function createStoredEntry<TInput>(
 export function createDriverQueueStore<TInput extends ContractShape>(
 	input: TInput,
 ): QueueStoreInterface<Infer<TInput>> {
-	return createDatabaseQueueStore(input, createMemoryDriver())
+	return createDatabaseQueueStore(input, createInMemoryDriver())
 }

@@ -13,13 +13,13 @@ import { isStoredEntry } from '../validators.js'
  * @example
  * ```ts
  * import { stringShape } from '@orkestrel/contract'
- * import { MemoryQueueStore } from '@orkestrel/queue'
+ * import { InMemoryQueueStore } from '@orkestrel/queue'
  *
- * const store = new MemoryQueueStore(stringShape())
+ * const store = new InMemoryQueueStore(stringShape())
  * await store.save({ id: 'job-1', input: 'task', attempts: 0 })
  * ```
  */
-export class MemoryQueueStore<TInput extends ContractShape> implements QueueStoreInterface<
+export class InMemoryQueueStore<TInput extends ContractShape> implements QueueStoreInterface<
 	Infer<TInput>
 > {
 	readonly #contract: ContractInterface<Infer<TInput>>

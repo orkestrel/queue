@@ -39,7 +39,7 @@ const status = await queue.enqueue('https://example.com')
 ## Guide
 
 For the full surface — the `Queue` engine, options, the durable
-`QueueStoreInterface` (`MemoryQueueStore` / `DatabaseQueueStore`), the
+`QueueStoreInterface` (`InMemoryQueueStore` / `DatabaseQueueStore`), the
 observable `emitter`, and usage patterns — see
 [`guides/queue.md`](guides/queue.md).
 

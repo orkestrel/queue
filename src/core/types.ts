@@ -286,7 +286,7 @@ export interface StoredEntry<TInput> {
  *
  * @example
  * ```ts
- * const store: QueueStoreInterface<string> = createMemoryQueueStore(stringShape())
+ * const store: QueueStoreInterface<string> = createInMemoryQueueStore(stringShape())
  * ```
  */
 export interface QueueStoreInterface<TInput> {

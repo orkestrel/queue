@@ -22,10 +22,10 @@ import type { QueueStoreInterface, StoredEntry } from '../types.js'
  * @example
  * ```ts
  * import { stringShape } from '@orkestrel/contract'
- * import { createMemoryDriver } from '@orkestrel/database'
+ * import { createInMemoryDriver } from '@orkestrel/database'
  * import { createDatabaseQueueStore } from '@orkestrel/queue'
  *
- * const store = createDatabaseQueueStore(stringShape(), createMemoryDriver())
+ * const store = createDatabaseQueueStore(stringShape(), createInMemoryDriver())
  * await store.save({ id: 'job-1', input: 'https://example.com', attempts: 0 })
  * const outstanding = await store.load() // readonly StoredEntry<string>[]
  * ```

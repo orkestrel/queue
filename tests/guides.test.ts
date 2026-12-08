@@ -38,7 +38,7 @@ await new GuideCommand({
 	const { isRecord, parseJSON, stringShape } = await import('@orkestrel/contract')
 	const { computeSymbolKey, findMissingSymbols } = await import('@orkestrel/guide')
 	const {
-		createMemoryQueueStore,
+		createInMemoryQueueStore,
 		isQueueConcurrency,
 		isQueueRetries,
 		isQueueSignal,
@@ -183,7 +183,7 @@ await new GuideCommand({
 		})
 
 		it('upserts by id, removes, and clears in the persistence fence', async () => {
-			const store = createMemoryQueueStore(stringShape())
+			const store = createInMemoryQueueStore(stringShape())
 			await store.save({ id: 'job-1', input: 'https://example.com', attempts: 0 })
 			await store.save({ id: 'job-1', input: 'https://example.com', attempts: 1 })
 

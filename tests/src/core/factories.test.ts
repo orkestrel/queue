@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { stringShape } from '@orkestrel/contract'
-import { createMemoryDriver } from '@orkestrel/database'
+import { createInMemoryDriver } from '@orkestrel/database'
 import {
 	createDatabaseQueueStore,
-	createMemoryQueueStore,
+	createInMemoryQueueStore,
 	createQueue,
 	DatabaseQueueStore,
-	MemoryQueueStore,
+	InMemoryQueueStore,
 	Queue,
 } from '@src/core'
 
@@ -23,14 +23,14 @@ describe('createQueue', () => {
 
 describe('createDatabaseQueueStore', () => {
 	it('constructs the concrete DatabaseQueueStore entity', () => {
-		const store = createDatabaseQueueStore(stringShape(), createMemoryDriver())
+		const store = createDatabaseQueueStore(stringShape(), createInMemoryDriver())
 		expect(store).toBeInstanceOf(DatabaseQueueStore)
 	})
 })
 
-describe('createMemoryQueueStore', () => {
-	it('constructs the concrete MemoryQueueStore entity', () => {
-		const store = createMemoryQueueStore(stringShape())
-		expect(store).toBeInstanceOf(MemoryQueueStore)
+describe('createInMemoryQueueStore', () => {
+	it('constructs the concrete InMemoryQueueStore entity', () => {
+		const store = createInMemoryQueueStore(stringShape())
+		expect(store).toBeInstanceOf(InMemoryQueueStore)
 	})
 })

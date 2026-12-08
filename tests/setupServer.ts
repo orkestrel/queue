@@ -11,7 +11,7 @@ import {
 	waitForDelay,
 } from '@orkestrel/test'
 import { readMatrix } from '@orkestrel/test/server'
-import { createMemoryQueueStore, createQueue, isQueueError, Queue } from '@src/core'
+import { createInMemoryQueueStore, createQueue, isQueueError, Queue } from '@src/core'
 
 const WORKSPACE_ROOT = resolveRoot(import.meta)
 const MATRIX_DIRECTORY = new URL('tests/fixtures/matrices/', WORKSPACE_ROOT)
@@ -133,7 +133,7 @@ function createQueueMatrixOptions(
 }
 
 function createQueueMatrixFixture(useFactory: boolean): QueueSeededFixture {
-	const inner = createMemoryQueueStore(stringShape())
+	const inner = createInMemoryQueueStore(stringShape())
 	const loads = createRecorder<[]>()
 	const store = createObservedStore(inner, loads)
 	const runs = createRecorder<[string]>()

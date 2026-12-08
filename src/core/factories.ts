@@ -5,7 +5,7 @@ import { integerShape, stringShape } from '@orkestrel/contract'
 import { createDatabase } from '@orkestrel/database'
 import { Queue } from './Queue.js'
 import { DatabaseQueueStore } from './stores/DatabaseQueueStore.js'
-import { MemoryQueueStore } from './stores/MemoryQueueStore.js'
+import { InMemoryQueueStore } from './stores/InMemoryQueueStore.js'
 
 /**
  * Creates a concurrent, cooperative job queue — a bounded-concurrency engine that
@@ -64,7 +64,7 @@ export function createQueue<TInput, TResult>(
  * the fixed `{ id; input; attempts }` column map — `input` is the caller's own shape,
  * so the stored entry's payload is validated and typed by it. Reads narrow through that
  * contract, so the store's `load` returns typed `StoredEntry<Infer<TInput>>[]` with no
- * cast. Pass `createMemoryDriver()` for an ephemeral store, a server `createJSONDriver` /
+ * cast. Pass `createInMemoryDriver()` for an ephemeral store, a server `createJSONDriver` /
  * `createSQLiteDriver` for a persistent one — the durability is the driver's job, the
  * store engine is shared. The `input` shape must be JSON-serializable to survive a JSON
  * or SQLite driver.
@@ -78,12 +78,12 @@ export function createQueue<TInput, TResult>(
  * @example
  * ```ts
  * import { objectShape, stringShape } from '@orkestrel/contract'
- * import { createMemoryDriver } from '@orkestrel/database'
+ * import { createInMemoryDriver } from '@orkestrel/database'
  * import { createDatabaseQueueStore } from '@orkestrel/queue'
  *
  * const store = createDatabaseQueueStore(
  * 	objectShape({ url: stringShape(), label: stringShape() }),
- * 	createMemoryDriver(),
+ * 	createInMemoryDriver(),
  * )
  * await store.save({ id: 'job-1', input: { url: 'https://example.com', label: 'home' }, attempts: 0 })
  * ```
@@ -114,7 +114,7 @@ export function createDatabaseQueueStore(
 }
 
 /**
- * Creates an in-memory {@link MemoryQueueStore} over a plain `Map` — the zero-plumbing
+ * Creates an in-memory {@link InMemoryQueueStore} over a plain `Map` — the zero-plumbing
  * {@link QueueStoreInterface} a queue takes when its outstanding entries need not outlive
  * the process, and the twin of {@link DatabaseQueueStore}.
  *
@@ -133,14 +133,14 @@ export function createDatabaseQueueStore(
  * @example
  * ```ts
  * import { stringShape } from '@orkestrel/contract'
- * import { createMemoryQueueStore } from '@orkestrel/queue'
+ * import { createInMemoryQueueStore } from '@orkestrel/queue'
  *
- * const store = createMemoryQueueStore(stringShape())
+ * const store = createInMemoryQueueStore(stringShape())
  * await store.save({ id: 'job-1', input: 'task', attempts: 0 })
  * ```
  */
-export function createMemoryQueueStore<TInput extends ContractShape>(
+export function createInMemoryQueueStore<TInput extends ContractShape>(
 	input: TInput,
 ): QueueStoreInterface<Infer<TInput>> {
-	return new MemoryQueueStore(input)
+	return new InMemoryQueueStore(input)
 }
