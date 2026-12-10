@@ -1,6 +1,6 @@
 {
 	"name": "@orkestrel/queue",
-	"version": "0.0.30",
+	"version": "0.0.31",
 	"description": "A typed, persistent-capable FIFO job queue — bounded concurrency, retries, per-attempt timeout/abort, and an optional durable store for resuming outstanding work after a restart. Part of the @orkestrel line.",
 	"keywords": [
 		"async",
@@ -72,11 +72,11 @@
 		"test:tree": "vitest run --config vite.config.ts --no-cache --project tree"
 	},
 	"dependencies": {
-		"@orkestrel/abort": "^0.0.22",
-		"@orkestrel/contract": "^0.0.29",
-		"@orkestrel/database": "^0.0.34",
-		"@orkestrel/emitter": "^0.0.21",
-		"@orkestrel/timeout": "^0.0.22"
+		"@orkestrel/abort": "^0.0.23",
+		"@orkestrel/contract": "^0.0.30",
+		"@orkestrel/database": "^0.0.35",
+		"@orkestrel/emitter": "^0.0.22",
+		"@orkestrel/timeout": "^0.0.23"
 	},
 	"devDependencies": {
 		"@microsoft/api-extractor": "^7.61.0",
