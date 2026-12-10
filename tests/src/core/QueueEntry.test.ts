@@ -83,14 +83,46 @@ describe('QueueEntry — creation and interface parity', () => {
 		expect(entry.attempts).toBe(1)
 	})
 
-	it('treats an own undefined options and attempts as absent', () => {
-		const entry: unknown = Reflect.construct(QueueEntry, [
-			'task',
-			{ id: 'a', options: undefined, attempts: undefined },
-		])
-		expect(Reflect.get(Object(entry), 'id')).toBe('a')
-		expect(Reflect.get(Object(entry), 'options')).toBeUndefined()
-		expect(Reflect.get(Object(entry), 'attempts')).toBe(0)
+	it('treats an own undefined options as an omitted options', () => {
+		const metadata: QueueEntryInput = Object.defineProperties(
+			{ id: 'a' },
+			{ options: { value: undefined, enumerable: true } },
+		)
+		expect(Object.keys(metadata)).toEqual(['id', 'options'])
+		const entry = new QueueEntry('task', metadata)
+		const omitted = new QueueEntry('task', { id: 'a' })
+		expect(entry.options).toBeUndefined()
+		expect(entry.options).toStrictEqual(omitted.options)
+		expect(entry.attempts).toBe(omitted.attempts)
+		expect(Object.keys(entry)).toStrictEqual(Object.keys(omitted))
+	})
+
+	it('treats an own undefined attempts as an omitted attempts', () => {
+		const metadata: QueueEntryInput = Object.defineProperties(
+			{ id: 'a' },
+			{ attempts: { value: undefined, enumerable: true } },
+		)
+		expect(Object.keys(metadata)).toEqual(['id', 'attempts'])
+		const entry = new QueueEntry('task', metadata)
+		const omitted = new QueueEntry('task', { id: 'a' })
+		expect(entry.attempts).toBe(0)
+		expect(entry.attempts).toBe(omitted.attempts)
+		expect(entry.complete()).toBe(omitted.complete())
+		expect(Object.keys(entry)).toStrictEqual(Object.keys(omitted))
+	})
+
+	it('treats an own undefined options and attempts together as omitted', () => {
+		const metadata: QueueEntryInput = Object.defineProperties(
+			{ id: 'a' },
+			{
+				options: { value: undefined, enumerable: true },
+				attempts: { value: undefined, enumerable: true },
+			},
+		)
+		const entry = new QueueEntry('task', metadata)
+		expect(entry.id).toBe('a')
+		expect(entry.options).toBeUndefined()
+		expect(entry.attempts).toBe(0)
 	})
 })
 
@@ -398,9 +430,10 @@ describe('QueueEntry — throwing reads', () => {
 			},
 		})
 		const error = captureError(() => Reflect.construct(QueueEntry, ['task', metadata]))
-		expect(error).toEqual(
-			expect.objectContaining({ code: 'invalid', context: { option: 'id' }, cause: thrown }),
-		)
+		expect(error).toEqual(expect.objectContaining({ code: 'invalid', cause: thrown }))
+		const context: unknown = Reflect.get(Object(error), 'context')
+		expect(context).toStrictEqual({ option: 'id' })
+		expect(Object.keys(Object(context))).toEqual(['option'])
 	})
 
 	it('refuses a throwing attempts getter with the option and the cause', () => {
@@ -412,9 +445,10 @@ describe('QueueEntry — throwing reads', () => {
 			},
 		})
 		const error = captureError(() => Reflect.construct(QueueEntry, ['task', metadata]))
-		expect(error).toEqual(
-			expect.objectContaining({ code: 'invalid', context: { option: 'attempts' }, cause: thrown }),
-		)
+		expect(error).toEqual(expect.objectContaining({ code: 'invalid', cause: thrown }))
+		const context: unknown = Reflect.get(Object(error), 'context')
+		expect(context).toStrictEqual({ option: 'attempts' })
+		expect(Object.keys(Object(context))).toEqual(['option'])
 	})
 
 	it('refuses a throwing options getter with the key as the value and the cause', () => {
@@ -426,9 +460,10 @@ describe('QueueEntry — throwing reads', () => {
 			},
 		})
 		const error = captureError(() => Reflect.construct(QueueEntry, ['task', metadata]))
-		expect(error).toEqual(
-			expect.objectContaining({ code: 'invalid', context: { value: 'options' }, cause: thrown }),
-		)
+		expect(error).toEqual(expect.objectContaining({ code: 'invalid', cause: thrown }))
+		const context: unknown = Reflect.get(Object(error), 'context')
+		expect(context).toStrictEqual({ value: 'options' })
+		expect(Object.keys(Object(context))).toEqual(['value'])
 	})
 
 	it('refuses a throwing options member getter with the option and the cause', () => {
@@ -442,9 +477,10 @@ describe('QueueEntry — throwing reads', () => {
 		const error = captureError(() =>
 			Reflect.construct(QueueEntry, ['task', { id: 'job-1', options }]),
 		)
-		expect(error).toEqual(
-			expect.objectContaining({ code: 'invalid', context: { option: 'retries' }, cause: thrown }),
-		)
+		expect(error).toEqual(expect.objectContaining({ code: 'invalid', cause: thrown }))
+		const context: unknown = Reflect.get(Object(error), 'context')
+		expect(context).toStrictEqual({ option: 'retries' })
+		expect(Object.keys(Object(context))).toEqual(['option'])
 	})
 
 	it('refuses a container whose key enumeration throws with an empty context and the cause', () => {

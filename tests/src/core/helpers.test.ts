@@ -133,7 +133,8 @@ describe('deriveEntryError', () => {
 		const cause = new Error('hostile options getter')
 		const failure = deriveEntryError({ reason: 'read', path: ['options'], key: 'options', cause })
 		expect(failure.code).toBe('invalid')
-		expect(failure.context).toEqual({ value: 'options' })
+		expect(failure.context).toStrictEqual({ value: 'options' })
+		expect(Object.keys(failure.context ?? {})).toEqual(['value'])
 		expect(failure.cause).toBe(cause)
 	})
 
