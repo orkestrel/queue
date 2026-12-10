@@ -80,7 +80,8 @@ export function isQueueError(value: unknown): value is QueueError {
 			option !== 'concurrency' &&
 			option !== 'retries' &&
 			option !== 'timeout' &&
-			option !== 'signal'
+			option !== 'signal' &&
+			option !== 'attempts'
 		)
 			return false
 		const operation: unknown = INTRINSICS.reflect.read(context, 'operation')

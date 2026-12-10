@@ -1,5 +1,6 @@
-import type { Guard } from '@orkestrel/contract'
+import type { Guard, OptionFault } from '@orkestrel/contract'
 import type { QueueEntryOptions, QueueOption } from './types.js'
+import { optionFaultToError } from '@orkestrel/contract'
 import { QueueError } from './errors.js'
 
 /**
@@ -65,4 +66,58 @@ export function validateOption<TValue>(
 		code: 'invalid',
 		context: { option, value },
 	})
+}
+
+/**
+ * Maps one option-resolution fault to the coded `QueueError` a `QueueEntry` constructor throws.
+ *
+ * @remarks
+ * Every fault is code `'invalid'`. A `'record'` fault carries `{ value }`. A `'read'` fault
+ * carries its `cause` and `{ option }` for a `QueueOption` key, `{ value: key }` for any
+ * other key, or `{}` when enumerating the container threw. An `'unknown'` fault carries
+ * `{ value: key }`. A `'missing'` or `'invalid'` fault carries `{ option, value }`.
+ *
+ * @param fault - The fault `resolveOptions` observed
+ * @returns The coded `QueueError`, ready to throw
+ *
+ * @example
+ * ```ts
+ * deriveEntryError({ reason: 'missing', path: ['id'], key: 'id' }).context // { option: 'id', value: undefined }
+ * ```
+ */
+export function deriveEntryError(fault: OptionFault): QueueError {
+	const key = fault.key
+	const option =
+		key === 'id' ||
+		key === 'concurrency' ||
+		key === 'retries' ||
+		key === 'timeout' ||
+		key === 'signal' ||
+		key === 'attempts'
+			? key
+			: undefined
+	const message = optionFaultToError(fault, 'QueueEntry').message
+	switch (fault.reason) {
+		case 'record':
+			return new QueueError(message, { code: 'invalid', context: { value: fault.received } })
+		case 'read':
+			return new QueueError(message, {
+				code: 'invalid',
+				cause: fault.cause,
+				context: key === undefined ? {} : option === undefined ? { value: key } : { option },
+			})
+		case 'unknown':
+			return new QueueError(message, { code: 'invalid', context: { value: key } })
+		case 'missing':
+			return new QueueError(message, {
+				code: 'invalid',
+				context: option === undefined ? { value: undefined } : { option, value: undefined },
+			})
+		case 'invalid':
+			return new QueueError(message, {
+				code: 'invalid',
+				context:
+					option === undefined ? { value: fault.received } : { option, value: fault.received },
+			})
+	}
 }

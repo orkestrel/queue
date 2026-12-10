@@ -3,6 +3,7 @@ import type { Result } from '@orkestrel/contract'
 import type { EmitterInterface } from '@orkestrel/emitter'
 import type { TimeoutInterface } from '@orkestrel/timeout'
 import type {
+	QueueEntryInput,
 	QueueEntryOptions,
 	QueueEventMap,
 	QueueHandler,
@@ -12,7 +13,7 @@ import type {
 	StoredEntry,
 } from './types.js'
 import { createAbort } from '@orkestrel/abort'
-import { isError, isString, preview } from '@orkestrel/contract'
+import { isError, isString, pickDefined, preview } from '@orkestrel/contract'
 import { Emitter } from '@orkestrel/emitter'
 import { createTimeout } from '@orkestrel/timeout'
 import { isQueueError, QueueError } from './errors.js'
@@ -191,7 +192,7 @@ export class Queue<TInput, TResult> implements QueueInterface<TInput, TResult> {
 				}),
 			)
 		}
-		const token = this.#reserve(id, input, normalized, 0)
+		const token = this.#reserve(input, { id, ...pickDefined({ options: normalized }) })
 		if (this.#store === undefined) this.#accept(token)
 		else this.#schedule(token)
 		return token.promise
@@ -219,7 +220,7 @@ export class Queue<TInput, TResult> implements QueueInterface<TInput, TResult> {
 			if (generation !== this.#generation || this.stopped || this.#destroyPromise !== undefined)
 				return
 			if (this.#live.has(stored.id)) continue
-			const token = this.#reserve(stored.id, stored.input, undefined, stored.attempts)
+			const token = this.#reserve(stored.input, { id: stored.id, attempts: stored.attempts })
 			this.#accept(token)
 			void token.promise.catch(() => {})
 		}
@@ -362,15 +363,11 @@ export class Queue<TInput, TResult> implements QueueInterface<TInput, TResult> {
 		return barrier.promise
 	}
 
-	#reserve(
-		id: string,
-		input: TInput,
-		options: QueueEntryOptions | undefined,
-		attempts: number,
-	): PromiseWithResolvers<TResult> {
+	#reserve(input: TInput, metadata: QueueEntryInput): PromiseWithResolvers<TResult> {
 		const token = Promise.withResolvers<TResult>()
-		this.#entries.set(token, new QueueEntry(id, input, options, attempts))
-		this.#live.set(id, token)
+		const entry = new QueueEntry(input, metadata)
+		this.#entries.set(token, entry)
+		this.#live.set(entry.id, token)
 		this.#drained = false
 		return token
 	}

@@ -2062,6 +2062,57 @@ describe('Queue — public guards and runtime ids', () => {
 	})
 })
 
+describe('Queue — entry creation boundary', () => {
+	it('runs an enqueue of an undefined input and hands the handler undefined', async () => {
+		const seen = createRecorder<[undefined]>()
+		const queue = new Queue<undefined, string>({
+			handler: (input) => {
+				seen.handler(input)
+				return 'done'
+			},
+		})
+		await expect(queue.enqueue(undefined)).resolves.toBe('done')
+		expect(seen.calls).toEqual([[undefined]])
+		expect(queue.count).toBe(0)
+	})
+
+	it('runs an enqueue under an empty id and releases it on settle', async () => {
+		const queue = new Queue<number, string>({ handler: (_input, { id }) => id })
+		const running = queue.enqueue(1, { id: '' })
+		expect(queue.count).toBe(1)
+		await expect(running).resolves.toBe('')
+		expect(queue.count).toBe(0)
+	})
+
+	it('rejects a second live enqueue under the same empty id as a duplicate', async () => {
+		const gate = Promise.withResolvers<void>()
+		const queue = new Queue<number, number>({
+			handler: async (input) => {
+				await gate.promise
+				return input
+			},
+		})
+		const first = queue.enqueue(1, { id: '' })
+		const error = await queue.enqueue(2, { id: '' }).catch((caught: unknown) => caught)
+		expect(error).toEqual(expect.objectContaining({ code: 'duplicate', context: { id: '' } }))
+		gate.resolve()
+		await expect(first).resolves.toBe(1)
+	})
+
+	it('forwards the per-entry retries into the reserved entry', async () => {
+		const attempts = createRecorder<[]>()
+		const queue = new Queue<number, number>({
+			handler: (input) => {
+				attempts.handler()
+				if (attempts.count < 2) throw new Error('first attempt fails')
+				return input
+			},
+		})
+		await expect(queue.enqueue(5, { retries: 1 })).resolves.toBe(5)
+		expect(attempts.count).toBe(2)
+	})
+})
+
 describe('Queue — reentrant lifecycle barriers', () => {
 	it('preinstalls the abort and destroy barriers before abort listeners run', async () => {
 		const reentrant: Array<Promise<void>> = []

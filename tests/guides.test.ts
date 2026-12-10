@@ -24,7 +24,7 @@ const MODULES = Object.freeze({ [PACKAGE_NAME]: 'src/core', '@src/core': 'src/co
  * intentional rather than forgotten — and the assertion that follows it fails when a name
  * here stops being stranded, so the list cannot rot.
  */
-const INTERNAL: readonly string[] = Object.freeze(['class QueueEntry'])
+const INTERNAL: readonly string[] = Object.freeze([])
 
 await new GuideCommand({
 	root: new URL('../', import.meta.url),
@@ -44,6 +44,7 @@ await new GuideCommand({
 		isQueueSignal,
 		isQueueTimeout,
 		isStoredEntry,
+		QueueEntry,
 		readOption,
 		validateOption,
 	} = await import('@src/core')
@@ -120,6 +121,10 @@ await new GuideCommand({
 				expect(report.methods.filter((finding) => finding.spec === entry.spec)).toEqual([])
 			})
 
+			it('documents every behavioral declaration in its method group', () => {
+				expect(report.declarations.filter((finding) => finding.spec === entry.spec)).toEqual([])
+			})
+
 			// The equality gate: a `Summary` cell against its export's description paragraph, a
 			// titled fence against the `@example` of that title. `findDrift` owns the comparison
 			// and names both sides; converge the two sides through the native entry, never by
@@ -180,6 +185,13 @@ await new GuideCommand({
 				'queue retries must be an integer',
 			)
 			expect(retries).toBe(2)
+		})
+
+		it('returns the values the track-an-entry fence claims', () => {
+			const entry = new QueueEntry('task', { id: 'job-1', attempts: 1 })
+			expect(entry.complete()).toBe(2)
+			entry.settle()
+			expect(entry.settled).toBe(true)
 		})
 
 		it('upserts by id, removes, and clears in the persistence fence', async () => {
