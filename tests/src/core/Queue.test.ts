@@ -17,6 +17,7 @@ import {
 	createRecorders,
 	requireValue,
 	waitForDelay,
+	waitForEvent,
 } from '@orkestrel/test'
 import {
 	createObservedQueueEntryOptions,
@@ -908,6 +909,88 @@ describe('Queue — execution carries a stable id', () => {
 		// The restored entry ran under its persisted id — the idempotency key survives a replay.
 		expect(ids.calls).toEqual([['persisted-1']])
 		expect(await store.load()).toEqual([])
+	})
+})
+
+describe('Queue — execution carries the attempt number', () => {
+	it('reads attempts 1, 2, and 3 across two failures and a success', async () => {
+		const seen = createRecorder<[number]>()
+		const queue = new Queue<string, string>({
+			retries: 2,
+			handler: (input, context: QueueContext) => {
+				seen.handler(context.attempt)
+				if (seen.count < 3) throw new Error('not yet')
+				return input
+			},
+		})
+		await expect(queue.enqueue('a')).resolves.toBe('a')
+		expect(seen.calls).toEqual([[1], [2], [3]])
+	})
+
+	it('reads 1 on the first attempt of a retried entry, the attempt its retry event reports', async () => {
+		const seen = createRecorder<[number]>()
+		const queue = new Queue<string, string>({
+			retries: 1,
+			handler: (input, context: QueueContext) => {
+				seen.handler(context.attempt)
+				if (seen.count < 2) throw new Error('first attempt fails')
+				return input
+			},
+		})
+		const events = createRecorders<QueueEventMap<string>, QueueEvent>(queue.emitter, QUEUE_EVENTS)
+		await expect(queue.enqueue('a', { id: 'retried' })).resolves.toBe('a')
+		expect(seen.calls).toEqual([[1], [2]])
+		expect(events.retry.calls).toEqual([['retried', 1]])
+	})
+
+	it('reads 3 on the first run of a restored entry whose stored attempts is 2', async () => {
+		const store = createInMemoryQueueStore(stringShape())
+		await store.save({ id: 'seed', input: 'payload', attempts: 2 })
+		const seen = createRecorder<[number]>()
+		const queue = new Queue<string, string>({
+			store,
+			retries: 3,
+			handler: (_input, context: QueueContext) => {
+				seen.handler(context.attempt)
+				throw new Error('still failing')
+			},
+		})
+		const drained = waitForEvent<[]>(
+			(listener) => queue.emitter.on('drain', listener),
+			'queue drain after the restored entry settles',
+		)
+		await queue.restore()
+		queue.start()
+		await drained
+		// A budget of 4 attempts with 2 spent: attempts 3 and 4 run.
+		expect(seen.calls).toEqual([[3], [4]])
+		expect(await store.load()).toEqual([])
+	})
+
+	it('counts the attempts of each entry apart in one queue', async () => {
+		const seen = createRecorder<[string, number]>()
+		const queue = new Queue<string, string>({
+			retries: 2,
+			handler: (input, context: QueueContext) => {
+				seen.handler(context.id, context.attempt)
+				const tries = seen.calls.filter(([id]) => id === context.id).length
+				if (tries < (input === 'twice' ? 3 : 2)) throw new Error('not yet')
+				return input
+			},
+		})
+		await expect(
+			Promise.all([
+				queue.enqueue('twice', { id: 'first' }),
+				queue.enqueue('once', { id: 'second' }),
+			]),
+		).resolves.toEqual(['twice', 'once'])
+		expect(seen.calls).toEqual([
+			['first', 1],
+			['first', 2],
+			['first', 3],
+			['second', 1],
+			['second', 2],
+		])
 	})
 })
 
@@ -2110,6 +2193,55 @@ describe('Queue — entry creation boundary', () => {
 		})
 		await expect(queue.enqueue(5, { retries: 1 })).resolves.toBe(5)
 		expect(attempts.count).toBe(2)
+	})
+})
+
+describe('Queue — an id stays live until its entry promise settles', () => {
+	it('accepts the same id again after the awaited entry promise settles without a store', async () => {
+		const queue = new Queue<string, string>({ handler: (input) => input })
+		const first = await queue.enqueue('first', { id: 'job' })
+		const second = queue.enqueue('second', { id: 'job' })
+		expect(first).toBe('first')
+		await expect(second).resolves.toBe('second')
+	})
+
+	it('accepts the same id again after the awaited entry promise settles with a store', async () => {
+		const store = createInMemoryQueueStore(stringShape())
+		const queue = new Queue<string, string>({ store, handler: (input) => input })
+		const first = await queue.enqueue('first', { id: 'job' })
+		const second = queue.enqueue('second', { id: 'job' })
+		expect(first).toBe('first')
+		await expect(second).resolves.toBe('second')
+		expect(await store.load()).toEqual([])
+	})
+
+	it('accepts the same id again from a success listener of the settled entry', async () => {
+		const reentrant: Array<Promise<string>> = []
+		const queue = new Queue<string, string>({ handler: (input) => input })
+		queue.emitter.on('success', (id, result) => {
+			if (result === 'first') reentrant.push(queue.enqueue('second', { id }))
+		})
+		await expect(queue.enqueue('first', { id: 'job' })).resolves.toBe('first')
+		await expect(requireValue(reentrant[0])).resolves.toBe('second')
+	})
+
+	it('refuses the same id after the handler result resolves and before the entry promise settles', async () => {
+		const started = Promise.withResolvers<void>()
+		const result = Promise.withResolvers<string>()
+		const queue = new Queue<string, string>({
+			handler: () => {
+				started.resolve()
+				return result.promise
+			},
+		})
+		const first = queue.enqueue('first', { id: 'job' })
+		await started.promise
+		result.resolve('first')
+		// The queue subscribed to the handler result first, so this continuation runs after it.
+		await result.promise
+		const error = await queue.enqueue('second', { id: 'job' }).catch((caught: unknown) => caught)
+		expect(error).toEqual(expect.objectContaining({ code: 'duplicate', context: { id: 'job' } }))
+		await expect(first).resolves.toBe('first')
 	})
 })
 

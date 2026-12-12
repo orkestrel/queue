@@ -129,6 +129,12 @@ export class Queue<TInput, TResult> implements QueueInterface<TInput, TResult> {
 	/**
 	 * Reserves and submits one FIFO entry.
 	 *
+	 * @remarks
+	 * The entry's id stays live until the returned promise settles: the queue releases it after
+	 * the durable removal and before the settle, so a caller that awaits the promise can enqueue
+	 * the same id again. A handler's own resolution does not release the id, so an observer the
+	 * handler resolves inside its body meets a `duplicate` refusal for that id.
+	 *
 	 * @param input - Handler input
 	 * @param options - Optional id, retry/timeout overrides, and entry abort signal
 	 * @returns The entry's settle-once execution promise
@@ -580,7 +586,13 @@ export class Queue<TInput, TResult> implements QueueInterface<TInput, TResult> {
 		this.#emitter.emit('start', entry.id)
 		while (true) {
 			if (await this.#interrupt(token, signal)) return
-			const outcome = await this.#attempt(entry.id, entry.input, timeout, signal)
+			const outcome = await this.#attempt(
+				entry.id,
+				entry.attempts + 1,
+				entry.input,
+				timeout,
+				signal,
+			)
 			const completed = entry.complete()
 			if (outcome.success) {
 				await this.#settle(token, outcome)
@@ -690,6 +702,7 @@ export class Queue<TInput, TResult> implements QueueInterface<TInput, TResult> {
 
 	async #attempt(
 		id: string,
+		attempt: number,
 		input: TInput,
 		timeout: number,
 		signal: AbortSignal | undefined,
@@ -701,7 +714,7 @@ export class Queue<TInput, TResult> implements QueueInterface<TInput, TResult> {
 		const attemptSignal =
 			deadline === undefined ? cancel : AbortSignal.any([cancel, deadline.signal])
 		try {
-			const value = await this.#race(id, input, attemptSignal, deadline)
+			const value = await this.#race(id, attempt, input, attemptSignal, deadline)
 			return { success: true, value }
 		} catch (error: unknown) {
 			return {
@@ -715,6 +728,7 @@ export class Queue<TInput, TResult> implements QueueInterface<TInput, TResult> {
 
 	#race(
 		id: string,
+		attempt: number,
 		input: TInput,
 		signal: AbortSignal,
 		deadline: TimeoutInterface | undefined,
@@ -749,7 +763,7 @@ export class Queue<TInput, TResult> implements QueueInterface<TInput, TResult> {
 				{ once: true, signal: cleanup.signal },
 			)
 			try {
-				Promise.resolve(this.#handler(input, { id, signal })).then(
+				Promise.resolve(this.#handler(input, { id, attempt, signal })).then(
 					(value) => {
 						cleanup.abort()
 						resolve(value)

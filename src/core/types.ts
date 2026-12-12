@@ -124,6 +124,11 @@ export interface QueueContext {
 	 * — de-dup against it over the replay window.
 	 */
 	readonly id: string
+	/**
+	 * Holds the one-based ordinal of the running attempt: the completed attempts plus 1,
+	 * continuing from the stored `attempts` after `restore()`.
+	 */
+	readonly attempt: number
 	/** Fires on the per-attempt timeout, a queue-level abort, or the entry's own signal. */
 	readonly signal: AbortSignal
 }

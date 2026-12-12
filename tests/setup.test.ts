@@ -141,7 +141,9 @@ describe('observed queue options and volatile entry fixtures', () => {
 		const errors = createRecorder<readonly [unknown, string]>()
 		const options = createObservedQueueOptions(3, 2, 50, reads, errors)
 
-		expect(options.handler(4, { id: 'j', signal: new AbortController().signal })).toBe(4)
+		expect(options.handler(4, { id: 'j', attempt: 1, signal: new AbortController().signal })).toBe(
+			4,
+		)
 		expect(options.concurrency).toBe(3)
 		expect(options.retries).toBe(2)
 		expect(options.timeout).toBe(50)
