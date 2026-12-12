@@ -130,10 +130,12 @@ export class Queue<TInput, TResult> implements QueueInterface<TInput, TResult> {
 	 * Reserves and submits one FIFO entry.
 	 *
 	 * @remarks
-	 * The entry's id stays live until the returned promise settles: the queue releases it after
-	 * the durable removal and before the settle, so a caller that awaits the promise can enqueue
-	 * the same id again. A handler's own resolution does not release the id, so an observer the
-	 * handler resolves inside its body meets a `duplicate` refusal for that id.
+	 * An entry that runs to a result releases its id after the durable removal and before any
+	 * continuation of the returned promise or any `success` or `failure` listener runs, so a
+	 * caller that awaits the promise can enqueue the same id again. The handler's own resolution
+	 * does not release the id. An entry that a `clear`, `stop`, `abort`, or `destroy` call rejects
+	 * settles first; with a store, its id stays live until any pending durable `save` call and the
+	 * removal finish. A failed removal keeps the id reserved for a later lifecycle retry.
 	 *
 	 * @param input - Handler input
 	 * @param options - Optional id, retry/timeout overrides, and entry abort signal

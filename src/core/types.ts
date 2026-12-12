@@ -126,7 +126,7 @@ export interface QueueContext {
 	readonly id: string
 	/**
 	 * Holds the one-based ordinal of the running attempt: the completed attempts plus 1,
-	 * continuing from the stored `attempts` after `restore()`.
+	 * continuing from the stored `attempts` count after the `restore` method runs.
 	 */
 	readonly attempt: number
 	/** Fires on the per-attempt timeout, a queue-level abort, or the entry's own signal. */

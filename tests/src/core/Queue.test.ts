@@ -2196,7 +2196,7 @@ describe('Queue — entry creation boundary', () => {
 	})
 })
 
-describe('Queue — an id stays live until its entry promise settles', () => {
+describe('Queue — live id release around the entry promise', () => {
 	it('accepts the same id again after the awaited entry promise settles without a store', async () => {
 		const queue = new Queue<string, string>({ handler: (input) => input })
 		const first = await queue.enqueue('first', { id: 'job' })
@@ -2239,9 +2239,37 @@ describe('Queue — an id stays live until its entry promise settles', () => {
 		result.resolve('first')
 		// The queue subscribed to the handler result first, so this continuation runs after it.
 		await result.promise
-		const error = await queue.enqueue('second', { id: 'job' }).catch((caught: unknown) => caught)
-		expect(error).toEqual(expect.objectContaining({ code: 'duplicate', context: { id: 'job' } }))
+		await expect(queue.enqueue('second', { id: 'job' })).rejects.toMatchObject({
+			code: 'duplicate',
+			context: { id: 'job' },
+		})
 		await expect(first).resolves.toBe('first')
+	})
+
+	it('refuses the same id after clear rejects a pending entry until its durable removal finishes', async () => {
+		const removal = Promise.withResolvers<void>()
+		const { store, removes } = createStubStore<string>({ remove: () => removal.promise })
+		const queue = new Queue<string, string>({ store, handler: (input) => input })
+		queue.pause()
+		const accepted = waitForEvent<[string]>(
+			(listener) => queue.emitter.on('enqueue', listener),
+			'queue accepts the pending entry',
+		)
+		const pending = queue.enqueue('first', { id: 'job' })
+		await accepted
+		const clearing = queue.clear()
+		await expect(pending).rejects.toMatchObject({ code: 'cleared' })
+		expect(removes).toEqual(['job'])
+		expect(queue.count).toBe(1)
+		await expect(queue.enqueue('second', { id: 'job' })).rejects.toMatchObject({
+			code: 'duplicate',
+			context: { id: 'job' },
+		})
+		removal.resolve()
+		await clearing
+		const again = queue.enqueue('third', { id: 'job' })
+		queue.resume()
+		await expect(again).resolves.toBe('third')
 	})
 })
 
