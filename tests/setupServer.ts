@@ -1,4 +1,4 @@
-import type { Matrix, MatrixCase, StateScenario, StateTransition } from '@orkestrel/test'
+import type { Matrix, MatrixCase, StateScenario, StateTransition, TLACase } from '@orkestrel/test'
 import type { QueueInterface, QueueStoreInterface } from '@src/core'
 import { readFileSync } from 'node:fs'
 import { stringShape } from '@orkestrel/contract'
@@ -417,3 +417,106 @@ export function appendRawQueueMatrixRow(rawLine: string, dropIds: readonly strin
 		.filter((line) => !dropIds.some((id) => line.startsWith(`| ${id} `)))
 	return parseMatrix('queue', `${lines.join('\n')}\n${rawLine}\n`)
 }
+
+/** Lists the bounded TLA-ts concurrency specifications and their planted negative controls. */
+export const TLA_CASES: readonly TLACase[] = Object.freeze([
+	Object.freeze({
+		name: 'queueAdmissionCleanup',
+		subjects: Object.freeze(['src/core/Queue.ts']),
+		deadlock: false,
+		invariants: Object.freeze([
+			'singleFlightCleanup',
+			'noReleaseWhileStored',
+			'noReuseWhileStored',
+		]),
+		states: 20,
+		controls: Object.freeze([
+			Object.freeze({
+				target: 'singleFlightCleanup',
+				from: "if (state.cleanup === 'active') return",
+				to: '',
+			}),
+			Object.freeze({
+				target: 'noReleaseWhileStored',
+				from: "if (state.removePhase !== 'done') return",
+				to: '',
+			}),
+			Object.freeze({
+				target: 'noReuseWhileStored',
+				from: "if (state.live === 'yes') return",
+				to: '',
+			}),
+		]),
+	}),
+	Object.freeze({
+		name: 'queueRestoreClear',
+		subjects: Object.freeze(['src/core/Queue.ts']),
+		deadlock: false,
+		invariants: Object.freeze([
+			'noStaleRestoreAfterClear',
+			'noStaleRestoreAfterStop',
+			'noReviveTerminal',
+		]),
+		states: 1024,
+		controls: Object.freeze([
+			Object.freeze({
+				target: 'noStaleRestoreAfterClear',
+				from: 'state.epoch = state.epoch === 0 ? 1 : 2',
+				to: '',
+			}),
+			Object.freeze({
+				target: 'noStaleRestoreAfterStop',
+				from: "state.lifecycle = 'stopped'\n\tstate.generation = state.generation === 0 ? 1 : 2",
+				to: "state.lifecycle = 'stopped'",
+			}),
+			Object.freeze({
+				target: 'noReviveTerminal',
+				from: "if (state.lifecycle === 'aborted' || state.lifecycle === 'destroyed') return\n\tstate.revivedTerminal = state.terminal",
+				to: 'state.revivedTerminal = state.terminal',
+			}),
+		]),
+	}),
+	Object.freeze({
+		name: 'queueRetryAbort',
+		subjects: Object.freeze(['src/core/Queue.ts']),
+		deadlock: false,
+		invariants: Object.freeze(['noStartWhileAborted', 'noRetryWhileAborted', 'settleAtMostOnce']),
+		states: 40,
+		controls: Object.freeze([
+			Object.freeze({
+				target: 'noStartWhileAborted',
+				from: "if (state.phase !== 'claimed') return\n\tif (state.queueAbort === 'yes' || state.entryAbort === 'yes') {\n\t\tstate.phase = 'interrupted'\n\t\tif (state.settledFlag === 'no') {\n\t\t\tstate.settledFlag = 'yes'\n\t\t\tstate.settleCount = state.settleCount === 0 ? 1 : 2\n\t\t}\n\t\treturn\n\t}",
+				to: "if (state.phase !== 'claimed') return",
+			}),
+			Object.freeze({
+				target: 'noRetryWhileAborted',
+				from: "if (state.phase !== 'saving') return\n\tif (state.queueAbort === 'yes' || state.entryAbort === 'yes') {\n\t\tstate.phase = 'interrupted'\n\t\tif (state.settledFlag === 'no') {\n\t\t\tstate.settledFlag = 'yes'\n\t\t\tstate.settleCount = state.settleCount === 0 ? 1 : 2\n\t\t}\n\t\treturn\n\t}",
+				to: "if (state.phase !== 'saving') return",
+			}),
+			Object.freeze({
+				target: 'settleAtMostOnce',
+				from: "if (state.settledFlag === 'yes') return",
+				to: '',
+			}),
+		]),
+	}),
+	Object.freeze({
+		name: 'queueWorkerGeneration',
+		subjects: Object.freeze(['src/core/Queue.ts']),
+		deadlock: false,
+		invariants: Object.freeze(['concurrencyWithinCap', 'noStaleWorkerClaim']),
+		states: 400,
+		controls: Object.freeze([
+			Object.freeze({
+				target: 'concurrencyWithinCap',
+				from: "if (state.w1Phase !== 'idle') return",
+				to: '',
+			}),
+			Object.freeze({
+				target: 'noStaleWorkerClaim',
+				from: "if (state.w1Gen !== state.generation || state.stopped === 'yes') {\n\t\tstate.w1Phase = 'idle'\n\t\tstate.w1Stale = 'no'\n\t\treturn\n\t}",
+				to: '',
+			}),
+		]),
+	}),
+])

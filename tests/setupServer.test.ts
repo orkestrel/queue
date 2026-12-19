@@ -10,6 +10,7 @@ import {
 	QUEUE_SPOKEN_RULES,
 	QUEUE_STATES,
 	readQueueMatrix,
+	TLA_CASES,
 } from './setupServer.js'
 
 describe('queue matrix catalogs and loaders', () => {
@@ -71,5 +72,22 @@ describe('QueueScenarioContext and matrix mutation helpers', () => {
 		)
 
 		expect(appended.rows).toHaveLength(matrix.rows.length)
+	})
+})
+
+describe('TLA-ts case catalog', () => {
+	it('exports frozen TLA-ts case descriptors covering Queue concurrency protocols', () => {
+		expect(Object.isFrozen(TLA_CASES)).toBe(true)
+		expect(TLA_CASES).toHaveLength(4)
+		expect(
+			TLA_CASES.every(
+				(entry) =>
+					Object.isFrozen(entry) &&
+					entry.subjects.length > 0 &&
+					entry.invariants.length > 0 &&
+					entry.controls.length > 0 &&
+					entry.states > 0,
+			),
+		).toBe(true)
 	})
 })
