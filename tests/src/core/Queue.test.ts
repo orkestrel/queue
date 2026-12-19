@@ -2738,3 +2738,176 @@ describe('Queue — reentrant terminal drain ordering', () => {
 		expect(order).toEqual(['failure:first', 'drain', 'success:second', 'drain'])
 	})
 })
+
+describe('Queue — restore clear epoch and abort event races', () => {
+	it('drops a stale restore load after clear advances the epoch', async () => {
+		const load = Promise.withResolvers<ReadonlyArray<StoredEntry<string>>>()
+		const handled = createRecorder<[string]>()
+		const enqueued = createRecorder<[string]>()
+		const { store } = createStubStore<string>({ load: () => load.promise })
+		const queue = new Queue<string, string>({
+			store,
+			handler: (input) => {
+				handled.handler(input)
+				return input
+			},
+		})
+		queue.emitter.on('enqueue', enqueued.handler)
+		const restoring = queue.restore()
+		await queue.clear()
+		load.resolve([{ id: 'stale', input: 'old', attempts: 0 }])
+
+		await restoring
+		await waitForDelay(0)
+		expect(enqueued.count).toBe(0)
+		expect(handled.count).toBe(0)
+		expect(queue.count).toBe(0)
+	})
+
+	it('stops accepting remaining restored rows after a reentrant enqueue listener clears the queue', async () => {
+		const enqueued = createRecorder<[string]>()
+		const handled = createRecorder<[string]>()
+		const clears: Array<Promise<void>> = []
+		const { store } = createStubStore<string>({
+			load: () =>
+				Promise.resolve([
+					{ id: 'first', input: 'a', attempts: 0 },
+					{ id: 'second', input: 'b', attempts: 0 },
+				]),
+		})
+		const queue = new Queue<string, string>({
+			store,
+			handler: (input) => {
+				handled.handler(input)
+				return input
+			},
+		})
+		queue.pause()
+		queue.emitter.on('enqueue', (id) => {
+			enqueued.handler(id)
+			clears.push(queue.clear())
+		})
+
+		await queue.restore()
+		await Promise.all(clears)
+		queue.resume()
+		await waitForDelay(10)
+		expect(enqueued.calls).toEqual([['first']])
+		expect(handled.count).toBe(0)
+		expect(queue.count).toBe(0)
+	})
+
+	it('skips retry emission when queue abort fires during attempt persistence', async () => {
+		const attemptSave = Promise.withResolvers<void>()
+		const saveStarted = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+		const saveGates = [Promise.resolve(), attemptSave.promise]
+		const attempts = createRecorder<[]>()
+		const { store } = createStubStore<string>({
+			save: (entry) => {
+				saveStarted[entry.attempts]?.resolve()
+				return saveGates[entry.attempts] ?? Promise.resolve()
+			},
+		})
+		const queue = new Queue<string, string>({
+			store,
+			retries: 2,
+			handler: () => {
+				attempts.handler()
+				return Promise.reject(new Error('transient'))
+			},
+		})
+		const events = createRecorders<QueueEventMap<string>, QueueEvent>(queue.emitter, QUEUE_EVENTS)
+		const running = queue.enqueue('job', { id: 'retry-abort' })
+		const rejection = running.catch((error: unknown) => error)
+
+		await requireValue(saveStarted[1]).promise
+		const aborting = queue.abort(new Error('stop mid-save'))
+		attemptSave.resolve()
+		const error = await rejection
+		await aborting
+		expect(error).toSatisfy((caught: unknown) => isQueueError(caught) && caught.code === 'aborted')
+		expect(events.abort.count).toBe(1)
+		expect(events.retry.count).toBe(0)
+		expect(attempts.count).toBe(1)
+		expect(queue.count).toBe(0)
+	})
+
+	it('skips retry emission when an entry signal aborts during attempt persistence', async () => {
+		const attemptSave = Promise.withResolvers<void>()
+		const saveStarted = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+		const saveGates = [Promise.resolve(), attemptSave.promise]
+		const attempts = createRecorder<[]>()
+		const { store } = createStubStore<string>({
+			save: (entry) => {
+				saveStarted[entry.attempts]?.resolve()
+				return saveGates[entry.attempts] ?? Promise.resolve()
+			},
+		})
+		const queue = new Queue<string, string>({
+			store,
+			retries: 2,
+			handler: () => {
+				attempts.handler()
+				return Promise.reject(new Error('transient'))
+			},
+		})
+		const events = createRecorders<QueueEventMap<string>, QueueEvent>(queue.emitter, QUEUE_EVENTS)
+		const controller = new AbortController()
+		const running = queue.enqueue('job', { id: 'entry-retry-abort', signal: controller.signal })
+		const rejection = running.catch((error: unknown) => error)
+
+		await requireValue(saveStarted[1]).promise
+		controller.abort(new Error('entry stopped mid-save'))
+		attemptSave.resolve()
+		const error = await rejection
+		expect(events.retry.count).toBe(0)
+		expect(error).toSatisfy(
+			(caught: unknown) =>
+				isQueueError(caught) &&
+				caught.code === 'aborted' &&
+				caught.message === 'entry stopped mid-save',
+		)
+		expect(attempts.count).toBe(1)
+		expect(queue.count).toBe(0)
+	})
+
+	it('skips start emission when queue abort fires before a claimed entry runs', async () => {
+		const ran = createRecorder<[]>()
+		const queue = new Queue<string, string>({
+			handler: (input) => {
+				ran.handler()
+				return input
+			},
+		})
+		const events = createRecorders<QueueEventMap<string>, QueueEvent>(queue.emitter, QUEUE_EVENTS)
+		const running = queue.enqueue('job', { id: 'same-turn-abort' })
+		const aborting = queue.abort(new Error('same-turn stop'))
+
+		await expect(running).rejects.toThrow('same-turn stop')
+		await aborting
+		expect(events.abort.count).toBe(1)
+		expect(events.start.count).toBe(0)
+		expect(ran.count).toBe(0)
+		expect(queue.count).toBe(0)
+	})
+
+	it('skips start emission for an already-aborted entry signal', async () => {
+		const ran = createRecorder<[]>()
+		const queue = new Queue<string, string>({
+			handler: (input) => {
+				ran.handler()
+				return input
+			},
+		})
+		const events = createRecorders<QueueEventMap<string>, QueueEvent>(queue.emitter, QUEUE_EVENTS)
+		const controller = new AbortController()
+		controller.abort(new Error('pre-aborted start'))
+
+		await expect(
+			queue.enqueue('job', { id: 'pre-aborted', signal: controller.signal }),
+		).rejects.toThrow('pre-aborted start')
+		expect(events.start.count).toBe(0)
+		expect(ran.count).toBe(0)
+		expect(queue.count).toBe(0)
+	})
+})

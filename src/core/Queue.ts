@@ -62,6 +62,7 @@ export class Queue<TInput, TResult> implements QueueInterface<TInput, TResult> {
 	#abortPromise: Promise<void> | undefined
 	#destroyPromise: Promise<void> | undefined
 	#generation = 0
+	#epoch = 0
 	#paused = false
 	#stopped = false
 	#drained = true
@@ -215,6 +216,7 @@ export class Queue<TInput, TResult> implements QueueInterface<TInput, TResult> {
 	async restore(): Promise<void> {
 		if (this.#store === undefined || this.stopped || this.#destroyPromise !== undefined) return
 		const generation = this.#generation
+		const epoch = this.#epoch
 		const entries = await this.#load(this.#store)
 		if (entries === undefined) {
 			throw new QueueError('queue store returned an invalid entry', {
@@ -222,10 +224,20 @@ export class Queue<TInput, TResult> implements QueueInterface<TInput, TResult> {
 				context: { operation: 'load' },
 			})
 		}
-		if (generation !== this.#generation || this.stopped || this.#destroyPromise !== undefined)
+		if (
+			generation !== this.#generation ||
+			epoch !== this.#epoch ||
+			this.stopped ||
+			this.#destroyPromise !== undefined
+		)
 			return
 		for (const stored of entries) {
-			if (generation !== this.#generation || this.stopped || this.#destroyPromise !== undefined)
+			if (
+				generation !== this.#generation ||
+				epoch !== this.#epoch ||
+				this.stopped ||
+				this.#destroyPromise !== undefined
+			)
 				return
 			if (this.#live.has(stored.id)) continue
 			const token = this.#reserve(stored.input, { id: stored.id, attempts: stored.attempts })
@@ -343,6 +355,7 @@ export class Queue<TInput, TResult> implements QueueInterface<TInput, TResult> {
 		if (this.#destroyPromise !== undefined) {
 			return Promise.reject(new QueueError('queue is destroyed', { code: 'destroyed' }))
 		}
+		this.#epoch += 1
 		const existing: Array<Promise<void>> = []
 		for (const [token, cleanup] of this.#cleanups) {
 			if (!this.#claims.has(token)) existing.push(cleanup)
@@ -585,6 +598,10 @@ export class Queue<TInput, TResult> implements QueueInterface<TInput, TResult> {
 		const retries = entry.options?.retries ?? this.#retries
 		const timeout = entry.options?.timeout ?? this.#timeout
 		const signal = entry.options?.signal
+		if (this.#abort.aborted || signal?.aborted) {
+			await this.#interrupt(token, signal)
+			return
+		}
 		this.#emitter.emit('start', entry.id)
 		while (true) {
 			if (await this.#interrupt(token, signal)) return
@@ -606,6 +623,10 @@ export class Queue<TInput, TResult> implements QueueInterface<TInput, TResult> {
 				return
 			}
 			await this.#saveAttempt(token, completed)
+			if (this.#abort.aborted || signal?.aborted) {
+				await this.#interrupt(token, signal)
+				return
+			}
 			this.#emitter.emit('retry', entry.id, completed)
 		}
 	}
