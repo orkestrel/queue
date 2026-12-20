@@ -3,6 +3,7 @@ import type { QueueInterface, QueueStoreInterface } from '@src/core'
 import { readFileSync } from 'node:fs'
 import { stringShape } from '@orkestrel/contract'
 import {
+	buildMatrixTransitions,
 	createRecorder,
 	filterMatrixDistinct,
 	parseMatrix,
@@ -18,7 +19,7 @@ const MATRIX_DIRECTORY = new URL('tests/fixtures/matrices/', WORKSPACE_ROOT)
 const MATRIX_FILE = new URL('tests/fixtures/matrices/queue.md', WORKSPACE_ROOT)
 
 /** Lists all lifecycle states modeled for `Queue`. */
-export const QUEUE_STATES: readonly string[] = Object.freeze([
+export const QUEUE_STATES: readonly QueueLifecycleState[] = Object.freeze([
 	'running',
 	'paused',
 	'stopped',
@@ -28,7 +29,7 @@ export const QUEUE_STATES: readonly string[] = Object.freeze([
 ])
 
 /** Lists all lifecycle operations modeled for `Queue`. */
-export const QUEUE_OPERATIONS: readonly string[] = Object.freeze([
+export const QUEUE_OPERATIONS: readonly QueueLifecycleEvent[] = Object.freeze([
 	'enqueue',
 	'restore',
 	'start',
@@ -315,55 +316,11 @@ export function readQueueMatrix(): Matrix {
 	return readMatrix(MATRIX_DIRECTORY, 'queue')
 }
 
-function narrowQueueState(value: string): QueueLifecycleState {
-	if (
-		value === 'running' ||
-		value === 'paused' ||
-		value === 'stopped' ||
-		value === 'stoppedPaused' ||
-		value === 'aborted' ||
-		value === 'destroyed'
-	) {
-		return value
-	}
-	throw new Error(`Invalid queue state: ${value}`)
-}
-
-function narrowQueueEvent(value: string): QueueLifecycleEvent {
-	if (
-		value === 'enqueue' ||
-		value === 'restore' ||
-		value === 'start' ||
-		value === 'stop' ||
-		value === 'pause' ||
-		value === 'resume' ||
-		value === 'clear' ||
-		value === 'abort' ||
-		value === 'destroy'
-	) {
-		return value
-	}
-	throw new Error(`Invalid queue event: ${value}`)
-}
-
 /** Builds typed `StateTransition` records for all 54 `(from × event)` cells. */
 export function buildQueueTransitions(): ReadonlyArray<
 	StateTransition<QueueLifecycleState, QueueLifecycleEvent>
 > {
-	const matrix = readQueueMatrix()
-	return QUEUE_STATES.flatMap((fromValue) =>
-		QUEUE_OPERATIONS.map((eventValue) => {
-			const from = narrowQueueState(fromValue)
-			const event = narrowQueueEvent(eventValue)
-			const resolved = resolveMatrix(matrix, { from, event }, 'today')
-			return {
-				name: `${from} --(${event})--> ${String(resolved.to)}`,
-				from,
-				event,
-				to: narrowQueueState(String(resolved.to)),
-			}
-		}),
-	)
+	return buildMatrixTransitions(readQueueMatrix(), QUEUE_STATES, QUEUE_OPERATIONS, 'today')
 }
 
 /** Builds executable `StateScenario` records covering all 54 `Queue` transitions. */

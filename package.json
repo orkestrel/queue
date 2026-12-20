@@ -83,7 +83,7 @@
 		"@orkestrel/guide": "^0.0.41",
 		"@orkestrel/probe": "^0.0.39",
 		"@orkestrel/scaffold": "^0.0.173",
-		"@orkestrel/test": "^0.0.63",
+		"@orkestrel/test": "^0.0.64",
 		"@types/node": "^26.6.12",
 		"oxfmt": "^0.83.0",
 		"oxlint": "1.96.0",
