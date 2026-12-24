@@ -72,24 +72,24 @@
 		"test:tree": "vitest run --config vite.config.ts --no-cache --project tree"
 	},
 	"dependencies": {
-		"@orkestrel/abort": "^0.0.25",
-		"@orkestrel/contract": "^0.0.32",
-		"@orkestrel/database": "^0.0.38",
-		"@orkestrel/emitter": "^0.0.24",
-		"@orkestrel/timeout": "^0.0.25"
+		"@orkestrel/abort": "^0.0.26",
+		"@orkestrel/contract": "^0.0.33",
+		"@orkestrel/database": "^0.0.39",
+		"@orkestrel/emitter": "^0.0.25",
+		"@orkestrel/timeout": "^0.0.26"
 	},
 	"devDependencies": {
 		"@microsoft/api-extractor": "^7.61.2",
 		"@orkestrel/guide": "^0.0.43",
 		"@orkestrel/probe": "^0.0.40",
-		"@orkestrel/scaffold": "^0.0.175",
+		"@orkestrel/scaffold": "^0.0.176",
 		"@orkestrel/test": "^0.0.67",
 		"@types/node": "^26.6.12",
 		"oxfmt": "^0.84.0",
 		"oxlint": "1.96.0",
 		"tla": "0.0.22",
 		"typescript": "^7.1.2",
-		"vite": "^8.4.5",
+		"vite": "^8.4.6",
 		"vitest": "^5.1.2"
 	},
 	"engines": {
